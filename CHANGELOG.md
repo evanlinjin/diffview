@@ -5,6 +5,15 @@ on GitHub are its section here.
 
 ## [Unreleased]
 
+## [0.97.4] - 2026-11-30
+
+### Fixed
+- In `dv list` and the issues list, Claude's news (auto starting something, a review, draft,
+  triage or ranking done or failed) no longer replaces what you were told or asked: a merge
+  that couldn't start (its commits unsigned, its base requiring signed ones) went unseen,
+  replaced by auto's next word at once. News still replaces older news.
+- "not merged: not merged: …" says it once.
+
 ## [0.97.3] - 2026-11-30
 
 ### Fixed
