@@ -1166,7 +1166,7 @@ impl App {
             (false, None) => format!("Claude is done {label}{took}"),
             (false, Some(r)) => format!("Claude finished {label}, but was refused {r}: see {}", log.display()),
             (true, Some(r)) => format!("Claude stopped while {label}, refused {r}: see {}", log.display()),
-            (true, None) => format!("Claude stopped ({st}) while {label}: see {} (and .err)", log.display()),
+            (true, None) => format!("Claude stopped ({st}) while {label}{}: see {} (and .err)", out.as_ref().map_or(String::new(), crate::claude::why_stopped), log.display()),
         };
         if let Some(Err(e)) = triaged {
             self.msg = format!("Claude's triage couldn't be kept: {e:#} (see {})", log.display());

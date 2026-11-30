@@ -1727,6 +1727,16 @@ fn a_review_as_a_replacement_reads_it() {
     );
 }
 
+/// Why a run stopped, as its message says it after "Claude stopped (…)": what it was refused,
+/// else its own error's first line (e.g. "Failed to authenticate: …", its login expired).
+pub fn why_stopped(out: &serde_json::Value) -> String {
+    if let Some(r) = refusal(out) {
+        return format!(", refused {r}");
+    }
+    let said = (out["is_error"] == true).then(|| out["result"].as_str()).flatten();
+    said.and_then(|r| r.lines().next()).filter(|l| !l.trim().is_empty()).map_or(String::new(), |l| format!(": {l}"))
+}
+
 /// What a run's result says it was refused, in a few words: the first refusal's tool and its
 /// target (first line, kept short for the status bar), "and N more" if there were others.
 pub fn refusal(out: &serde_json::Value) -> Option<String> {

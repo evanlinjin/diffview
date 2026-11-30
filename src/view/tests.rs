@@ -1023,6 +1023,19 @@ fn what_claude_was_refused() {
 }
 
 #[test]
+fn why_claude_stopped() {
+    use crate::claude::why_stopped;
+    // Its own error (an expired login): its first line, not just "exit status: 1".
+    let v = serde_json::json!({ "is_error": true, "result": "Failed to authenticate: this login reached its time limit\nmore", "permission_denials": [] });
+    assert_eq!(why_stopped(&v), ": Failed to authenticate: this login reached its time limit");
+    // Refused something: that, before what it said.
+    let v = serde_json::json!({ "is_error": true, "result": "I couldn't", "permission_denials": [{ "tool_name": "Edit", "tool_input": { "file_path": "/r/a" } }] });
+    assert_eq!(why_stopped(&v), ", refused Edit /r/a");
+    // Killed, nothing said: nothing.
+    assert_eq!(why_stopped(&serde_json::Value::Null), "");
+}
+
+#[test]
 fn mouse() {
     use ratatui::crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
     let mut app = App::with("base".into(), diff::parse(diff::SAMPLE));

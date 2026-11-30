@@ -806,8 +806,7 @@ fn run_claude(r: &Record, dir: &Path, first: bool, extra: &str, which: Reviews, 
         Ok(())
     });
     if stopped {
-        let why = refused.map_or(String::new(), |r| format!(", refused {r}"));
-        anyhow::bail!("Claude stopped ({st}{why}): see {}", log.display());
+        anyhow::bail!("Claude stopped ({st}){}: see {}", crate::claude::why_stopped(&v), log.display());
     }
     Ok((crate::claude::took(&v), refused.is_some()))
 }

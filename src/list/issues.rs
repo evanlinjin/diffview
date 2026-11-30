@@ -255,10 +255,12 @@ fn triage_run(n: u64, updated: &str, fixes: &[(u64, String, String)], root: &std
     let out = child.wait_with_output()?;
     drop(claim);
     let v: Value = serde_json::from_slice(&out.stdout).unwrap_or_default();
-    let answer = v["result"].as_str().unwrap_or("");
-    // (Its own word for what went wrong, where it said one.)
-    let why = if answer.is_empty() { String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("").to_owned() } else { answer.lines().next().unwrap_or("").to_owned() };
-    anyhow::ensure!(out.status.success() && v["is_error"] == false, "Claude stopped ({}): {why}", out.status);
+    // (Its own word for what went wrong, else its stderr's last.)
+    let why = match crate::claude::why_stopped(&v) {
+        w if !w.is_empty() => w,
+        _ => format!(": {}", String::from_utf8_lossy(&out.stderr).lines().last().unwrap_or("")),
+    };
+    anyhow::ensure!(out.status.success() && v["is_error"] == false, "Claude stopped ({}){why}", out.status);
     save_triage(n, updated, fixes, &v).map(batch::Status::Done)
 }
 
