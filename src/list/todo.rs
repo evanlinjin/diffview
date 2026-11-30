@@ -75,7 +75,7 @@ impl List {
         self.todos.ready |= self.all_in() && !self.me.is_empty();
         let (mut items, said) = self.todos.settle(items, met);
         if let Some(said) = said {
-            self.msg = said;
+            self.say(said);
         }
         // What a PR's conversation says it waits on (a trusted comment), not happened yet: to
         // the bottom too, for everyone.
@@ -280,7 +280,7 @@ impl List {
             self.rank_now(false);
         }
         if !said.is_empty() {
-            self.msg = format!("auto: {}", said.join("; "));
+            self.say(format!("auto: {}", said.join("; ")));
         }
     }
 
@@ -395,9 +395,9 @@ impl List {
         match res {
             Ok(_) => {
                 self.find_todo();
-                self.msg = "Claude ranked what needs you: a a on one has it do its part there".into();
+                self.say("Claude ranked what needs you: a a on one has it do its part there".into());
             }
-            Err(e) => self.msg = format!("ranking: {e:#} (r r tries again)"),
+            Err(e) => self.say(format!("ranking: {e:#} (r r tries again)")),
         }
     }
 

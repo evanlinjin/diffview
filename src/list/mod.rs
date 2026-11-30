@@ -161,6 +161,8 @@ pub struct List {
     /// The repo, for the reviews' worktrees.
     root: PathBuf,
     pub msg: String,
+    /// The last news `say` said (said over by news; what else is said stays).
+    said: String,
 }
 
 /// What was picked: the PR (one with a worktree opens there, as it was made: `review`).
@@ -626,12 +628,13 @@ impl List {
             // (Blocked, said as its card says it: not "drafted".)
             match &s {
                 batch::Status::Done(took) => {
-                    self.msg = match self.rep_of.get(&id).and_then(|r| r.blocked_note("A A to redraft")) {
+                    let m = match self.rep_of.get(&id).and_then(|r| r.blocked_note("A A to redraft")) {
                         Some(b) => format!("{}: {b}", crate::replace::label(id)),
                         None => format!("Claude drafted {} ({took}): it's in the drafts tab", crate::replace::label(id)),
-                    }
+                    };
+                    self.say(m);
                 }
-                batch::Status::Failed(e, _) => self.msg = format!("Claude's draft of {} failed: {e}", crate::replace::label(id)),
+                batch::Status::Failed(e, _) => self.say(format!("Claude's draft of {} failed: {e}", crate::replace::label(id))),
                 _ => {}
             }
             self.drafting.insert(id, s);
@@ -673,11 +676,11 @@ impl List {
             match &s {
                 // Claude at it elsewhere: kept as said (auto not starting it again and again),
                 // asked again once what held it is over (`batch::held`), or a a.
-                batch::Status::Busy(w, _) => self.msg = format!("#{n}: not {doing} now: {w}"),
+                batch::Status::Busy(w, _) => self.say(format!("#{n}: not {doing} now: {w}")),
                 // Merged or closed meanwhile: so in the list now (not asked again, by auto
                 // either), till GitHub's list says.
                 batch::Status::Gone(state) => {
-                    self.msg = format!("#{n}: not {doing}: it's {} now", state.to_lowercase());
+                    self.say(format!("#{n}: not {doing}: it's {} now", state.to_lowercase()));
                     self.batch.remove(&n);
                     if let Some(p) = self.prs.iter_mut().find(|p| p.number == n) {
                         p.state = state.clone();
@@ -691,13 +694,13 @@ impl List {
                     if let Some(batch::Task::Describe(_, head)) = self.batch_task.get(&n).cloned() {
                         self.note_described(n, head);
                     }
-                    self.msg = match doing {
+                    self.say(match doing {
                         "reviewing" => format!("Claude reviewed #{n} ({took}): Enter opens it, in its worktree from the worktrees tab"),
                         d => format!("Claude is done {d} on #{n} ({took})"),
-                    };
+                    });
                 }
                 batch::Status::Failed(e, _) => {
-                    self.msg = format!("Claude's {doing} on #{n} failed: {e}{}", if doing == "reviewing" { " (a a asks again)" } else { "" });
+                    self.say(format!("Claude's {doing} on #{n} failed: {e}{}", if doing == "reviewing" { " (a a asks again)" } else { "" }));
                 }
                 batch::Status::Reviewing => worktrees = true, // its worktree is ready
                 _ => {}
@@ -744,6 +747,16 @@ impl List {
         }
         (self.msg, self.confirm) = (ask.into(), Some(key));
         false
+    }
+
+    /// News of Claude's own (auto, what settled, a run done or failed: its card says it too),
+    /// said over its own news, not over what you were told or asked (a merge that couldn't
+    /// start, say).
+    pub(super) fn say(&mut self, m: String) {
+        if self.confirm.is_none() && (self.msg.is_empty() || self.msg == self.said) {
+            self.msg.clone_from(&m);
+            self.said = m;
+        }
     }
 
     /// The selected card's number, and whether it's a replacement's draft.

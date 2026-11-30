@@ -798,3 +798,18 @@ fn a_drafts_card_says_what_claude_is_doing_on_it() {
     l.running_reps.clear();
     assert_eq!(l.draft_state(1, "claude").map(|s| s.0).as_deref(), Some("claude: drafted"));
 }
+
+#[test]
+fn claudes_news_doesnt_replace_whats_said() {
+    let mut l = List::new("".into());
+    // A merge that couldn't start says why: auto's news after doesn't hide it.
+    l.msg = "1 of #89's commits aren't signed".into();
+    l.say("auto: reviewing #93".into());
+    assert_eq!(l.msg, "1 of #89's commits aren't signed");
+    l.msg.clear();
+    l.say("auto: reviewing #93".into());
+    assert_eq!(l.msg, "auto: reviewing #93");
+    // Its own news, said over by the next.
+    l.say("Claude reviewed #93".into());
+    assert_eq!(l.msg, "Claude reviewed #93");
+}

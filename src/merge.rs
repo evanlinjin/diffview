@@ -186,7 +186,7 @@ pub fn merge(n: u64, pane: bool) -> Result<String> {
     // GitHub would refuse the push: say so now, before any of it (the script fails at its end).
     // Can't tell (a GitHub hiccup)? The script goes ahead, as it would have.
     if let Ok(Some(why)) = crate::gh::unsigned_blocking(n) {
-        anyhow::bail!("not merged: {why}");
+        anyhow::bail!(why);
     }
     let removed = clear_worktree(n)?;
     let (main, _) = crate::worktree_dir(n)?;

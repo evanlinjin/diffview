@@ -427,6 +427,8 @@ pub struct Issues {
     /// The window (or zellij pane) isn't focused: an issue's cursor isn't drawn.
     unfocused: bool,
     pub msg: String,
+    /// The last news `say` said (said over by news; what else is said stays).
+    said: String,
 }
 
 impl Issues {
@@ -578,8 +580,9 @@ impl Issues {
     /// News of Claude's own (auto, a triage or ranking done), said unless something's being said
     /// or asked already (a `q again`, what you just did).
     fn say(&mut self, m: String) {
-        if self.pending.is_none() && self.msg.is_empty() {
-            self.msg = m;
+        if self.pending.is_none() && (self.msg.is_empty() || self.msg == self.said) {
+            self.msg.clone_from(&m);
+            self.said = m;
         }
     }
 
@@ -689,7 +692,7 @@ impl Issues {
                         // Auto on (from dv list too: one setting): what it's about to cost, said (once
                         // the triages there are read).
                         if first && self.todos.auto && self.untriaged() > 0 {
-                            self.msg = format!("auto is on: Claude triages the {} issue(s) not triaged, two at a time (~$0.30 each; C turns it off)", self.untriaged());
+                            self.say(format!("auto is on: Claude triages the {} issue(s) not triaged, two at a time (~$0.30 each; C turns it off)", self.untriaged()));
                         }
                         // (Its issue gone (closed): where it was, as dv list's.)
                         if let Some(i) = keep.and_then(|n| self.shown().iter().position(|i| i.number == n)) {
@@ -721,18 +724,23 @@ impl Issues {
                         self.say(format!("Claude ranked what needs you (${cost:.2})"));
                         self.find_todo();
                     }
-                    Err(e) => self.msg = format!("not ranked: {e:#}"),
+                    Err(e) => self.say(format!("not ranked: {e:#}")),
                 }
             }
             for (n, st) in self.claude_rx.iter().flat_map(|rx| rx.try_iter()).collect::<Vec<_>>() {
                 match st {
                     batch::Status::Done(took) => {
-                        (self.msg, self.claude_rx, self.reviews_mtime) = (format!("Claude drafted a comment closing #{n} ({took}): Enter opens it, Space a closes it with it"), None, None);
+                        (self.claude_rx, self.reviews_mtime) = (None, None);
+                        self.say(format!("Claude drafted a comment closing #{n} ({took}): Enter opens it, Space a closes it with it"));
                     }
-                    batch::Status::Failed(e, _) => (self.msg, self.claude_rx) = (format!("#{n}: no closing comment: {}", e.lines().next().unwrap_or("")), None),
+                    batch::Status::Failed(e, _) => {
+                        self.claude_rx = None;
+                        self.say(format!("#{n}: no closing comment: {}", e.lines().next().unwrap_or("")));
+                    }
                     // Claude at it elsewhere: drafted on a later look.
                     batch::Status::Busy(w, _) => {
-                        (self.claude_rx, self.msg) = (None, format!("#{n}: no closing comment drafted now: {w} (on a later look)"));
+                        self.claude_rx = None;
+                        self.say(format!("#{n}: no closing comment drafted now: {w} (on a later look)"));
                         self.auto_done.retain(|d| d.0 != n || !d.1.starts_with("closing@"));
                     }
                     _ => {}
@@ -743,14 +751,14 @@ impl Issues {
                     match &st {
                         // Claude at it elsewhere: not triaged now, and not done for auto either
                         // (asked again on a later look).
-                        batch::Status::Busy(w, _) if self.yours(n) => self.msg = format!("#{n}: {w}: triaged as you asked once it's done there"),
+                        batch::Status::Busy(w, _) if self.yours(n) => self.say(format!("#{n}: {w}: triaged as you asked once it's done there")),
                         batch::Status::Busy(w, _) => {
-                            self.msg = format!("#{n}: not triaged now: {w}");
+                            self.say(format!("#{n}: not triaged now: {w}"));
                             self.running.remove(&n);
                             self.auto_done.retain(|d| d.0 != n || d.1.starts_with("closing@"));
                             continue;
                         }
-                        batch::Status::Failed(e, _) => self.msg = format!("#{n}: {}", e.lines().next().unwrap_or("")),
+                        batch::Status::Failed(e, _) => self.say(format!("#{n}: {}", e.lines().next().unwrap_or(""))),
                         batch::Status::Done(took) => {
                             self.say(format!("triaged #{n} ({took})"));
                             self.reviews_mtime = None; // (read again: written over, the dir may not say)
