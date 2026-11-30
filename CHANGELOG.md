@@ -5,6 +5,13 @@ on GitHub are its section here.
 
 ## [Unreleased]
 
+## [0.97.3] - 2026-11-30
+
+### Fixed
+- A Claude run that stopped says why in its own words (e.g. "Failed to authenticate: …" when
+  its login expired), not just "exit status: 1": in the PR list's batch, drafts, the PR view
+  and issue triage alike.
+
 ## [0.97.2] - 2026-11-11
 
 ### Fixed
