@@ -5,6 +5,12 @@ on GitHub are its section here.
 
 ## [Unreleased]
 
+## [0.97.5] - 2026-12-01
+
+### Fixed
+- Auto starting a ranking no longer replaces what you were told ("merging #89 with
+  github-merge.py in its own pane"), in `dv list` and the issues list; `r r`'s still says so.
+
 ## [0.97.4] - 2026-11-30
 
 ### Fixed
