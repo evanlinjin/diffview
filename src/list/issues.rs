@@ -1016,10 +1016,15 @@ impl Issues {
             .filter(|it| it.deferred.is_none())
             .filter_map(|it| Some((it.entry(), about_issue(it, self.items.iter().find(|i| i.number == it.number)?, self.triage.get(&it.number)))))
             .collect();
-        self.msg = match self.todos.rank(items, &self.root, crate::todo::Of::Issues) {
+        let m = match self.todos.rank(items, &self.root, crate::todo::Of::Issues) {
             Ok(()) => "Claude is ranking what needs you…".into(),
             Err(why) => why.into(),
         };
+        // (Auto's: news, not over what's said.)
+        match asked {
+            true => self.msg = m,
+            false => self.say(m),
+        }
     }
 
     /// `a a`: Claude triages the marked issues (or this one), with your instructions if any.

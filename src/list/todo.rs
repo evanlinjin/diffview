@@ -332,7 +332,7 @@ impl List {
         // (Only an asked one waits: auto's runs once all's in.)
         if !self.all_in() {
             if !self.want_rank {
-                self.msg = "Claude ranks what needs you once all it needs is in…".into();
+                self.say_or_tell(asked, "Claude ranks what needs you once all it needs is in…".into());
             }
             return self.want_rank = true;
         }
@@ -350,10 +350,19 @@ impl List {
             })
             .collect();
         let n = items.len();
-        self.msg = match self.todos.rank(items, &self.root, todo::Of::Prs) {
+        let m = match self.todos.rank(items, &self.root, todo::Of::Prs) {
             Ok(()) => format!("Claude is ranking the {n} PR(s) that need you…"),
             Err(why) => why.into(),
         };
+        self.say_or_tell(asked, m);
+    }
+
+    /// What you asked for answered (said over what's said), else news (`say`: auto's own).
+    fn say_or_tell(&mut self, asked: bool, m: String) {
+        match asked {
+            true => self.msg = m,
+            false => self.say(m),
+        }
     }
 
     /// News from the background: GitHub's part (then what needs you again), and a ranking.
