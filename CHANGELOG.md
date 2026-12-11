@@ -5,6 +5,16 @@ on GitHub are its section here.
 
 ## [Unreleased]
 
+## [0.97.6] - 2026-12-11
+
+### Fixed
+- A change you ask of an unpublished draft (a replacement, a new PR) goes into its commits,
+  amended into the commit it belongs in (its run may now use `dv amend`), instead of being left
+  uncommitted with "amend it when you want".
+- In an unpublished draft's checkout, `dv amend`, `dv review-info` and dv itself take the draft's
+  own base (its record's), not the repo's default branch: a draft on another branch would have
+  counted that branch's commits as its own.
+
 ## [0.97.5] - 2026-12-01
 
 ### Fixed
