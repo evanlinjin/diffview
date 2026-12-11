@@ -384,15 +384,17 @@ impl App {
         }
         let it = self.what();
         let open = self.pr_state.is_some_and(|s| matches!(s.0, "OPEN" | "DRAFT"));
+        // (What's linked: each closed on its own, from Space a.)
+        let each = if left.is_empty() { "" } else { ", close each linked" };
         let what = match (drafted, open) {
-            _ if !open && !left.is_empty() && !asked => "closing comment · what closes with it, left (Space a: close them, discard)".to_owned(),
-            (false, true) if !left.is_empty() && !asked => format!("closing comment · what closes with it (Space a: draft a comment closing {it}, discard)"),
+            _ if !open && !left.is_empty() && !asked => "closing comment · what's linked, left (Space a: close each, discard)".to_owned(),
+            (false, true) if !left.is_empty() && !asked => format!("closing comment · what's linked (Space a: draft a comment closing {it}{each}, discard)"),
             (false, _) => "closing comment · asked of Claude (it drafts it)".to_owned(),
-            (true, true) => format!("closing comment · Claude's draft (Space a: close {it} with it, more changes, discard)"),
-            (true, false) => format!("closing comment · Claude's draft ({it} isn't open: Space a discards it)"),
+            (true, true) => format!("closing comment · Claude's draft (Space a: close {it} with it, more changes{each}, discard)"),
+            (true, false) => format!("closing comment · Claude's draft ({it} isn't open: Space a{each}, discard)"),
         };
-        // (With what it closes with it, Claude's comment for each.)
-        let with: String = left.iter().map(|(s, c)| format!("\n\n**#{} with it:**\n\n{}", s.n(), c.comment)).collect();
+        // (With what's linked to it, Claude's comment for each.)
+        let with: String = left.iter().map(|(s, c)| format!("\n\n**#{}, linked (closed on its own):**\n\n{}", s.n(), c.comment)).collect();
         let text = match (drafted, asked) {
             (true, _) => format!("{}{with}", self.claude.closing.trim()),
             (false, false) if !left.is_empty() => with.trim_start().to_owned(),

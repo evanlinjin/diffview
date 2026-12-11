@@ -2616,10 +2616,15 @@ fn claude_drafts_a_closing_comment() {
     // What it closes with it (#3, linked), with Claude's comment for it: under it, named.
     app.linked = vec![3];
     app.build();
-    assert!(app.rows.iter().any(|r| r.line.text.contains("#3 with it:")));
+    assert!(app.rows.iter().any(|r| r.line.text.contains("#3, linked (closed on its own):")));
     app.claude_menu();
-    assert!(app.picker.take().unwrap().items.iter().any(|i| i.label.contains("and #3 with Claude's comments")));
-    // It closed, #3 left (its editor cancelled, say): Space a goes on from it; not while it's open.
+    // Its own item, after closing this one (not with it), saying what it is and Claude's why.
+    let items = app.picker.take().unwrap().items;
+    let at = |p: &dyn Fn(&Item) -> bool| items.iter().position(p).unwrap();
+    let mine = at(&|i| matches!(i.target, Target::Do(Action::ClosePr)));
+    let three = at(&|i| matches!(i.target, Target::Do(Action::CloseWith(3))));
+    assert!(mine < three && !items[mine].label.contains("#3") && items[three].label.starts_with("Close issue #3 as completed (Claude: "), "{}", items[three].label);
+    // Closed or not, #3 is its own to close.
     let closing = std::mem::take(&mut app.claude.closing);
     let header = |app: &mut App| {
         app.build();
@@ -2627,27 +2632,25 @@ fn claude_drafts_a_closing_comment() {
     };
     assert!(header(&mut app).contains("Space a: draft a comment closing"), "{}", header(&mut app));
     app.claude_menu();
-    assert!(!app.picker.take().unwrap().items.iter().any(|i| matches!(i.target, Target::Do(Action::CloseWith(ref ns)) if ns == &[3])));
+    assert!(app.picker.take().unwrap().items.iter().any(|i| matches!(i.target, Target::Do(Action::CloseWith(3)))));
     app.pr_state = Some(("CLOSED", "da3633"));
-    assert!(header(&mut app).contains("what closes with it, left"), "{}", header(&mut app));
+    assert!(header(&mut app).contains("what's linked, left (Space a: close each"), "{}", header(&mut app));
     app.claude_menu();
-    assert!(app.picker.take().unwrap().items.iter().any(|i| matches!(i.target, Target::Do(Action::CloseWith(ref ns)) if ns == &[3])));
+    assert!(app.picker.take().unwrap().items.iter().any(|i| matches!(i.target, Target::Do(Action::CloseWith(3)))));
     (app.claude.closing, app.pr_state) = (closing, Some(("OPEN", "238636")));
-    // One round: #5 left open (its editor left empty), then #6 all the same; after #6, done.
+    // #5 left open (its editor left empty): its comment kept, nothing else closed after it.
     let cw = |n| crate::claude::ClosingWith { n, comment: format!("With #{n}."), ..Default::default() };
     (app.claude.closing_with, app.linked) = (vec![cw(5), cw(6)], vec![5, 6]);
-    let (res, _) = super::term::writing_beside(false, Some(None), || app.close_with(vec![5, 6]));
-    assert!(res.unwrap().starts_with("#5 left open") && matches!(app.action.take(), Some(Action::CloseWith(ns)) if ns == [6]));
-    _ = super::term::writing_beside(false, Some(None), || app.close_with(vec![6]));
-    assert!(app.action.is_none() && app.claude.closing_with.len() == 2, "left open: their comments kept");
-    // #4 gone meanwhile (closed elsewhere): on with the rest.
-    let (res, _) = super::term::writing_beside(false, Some(None), || app.close_with(vec![4, 6]));
-    assert!(res.unwrap().starts_with("#4: no comment") && matches!(app.action.take(), Some(Action::CloseWith(ns)) if ns == [6]));
+    let (res, _) = super::term::writing_beside(false, Some(None), || app.close_with(5));
+    assert!(res.unwrap().starts_with("#5 left open") && app.action.is_none() && app.claude.closing_with.len() == 2, "left open: their comments kept");
+    // #4 gone meanwhile (closed elsewhere): said.
+    let (res, _) = super::term::writing_beside(false, Some(None), || app.close_with(4));
+    assert!(res.unwrap().starts_with("#4: no comment") && app.action.is_none());
     app.load_claude();
     // Not linked any more (closed meanwhile, say): neither.
     app.linked.clear();
     app.build();
-    assert!(!app.rows.iter().any(|r| r.line.text.contains("#3 with it:")));
+    assert!(!app.rows.iter().any(|r| r.line.text.contains("#3, linked (closed on its own):")));
     // Discarded: gone; Space a offers to draft one.
     app.discard(&["closing", "closing_with"], "Claude's closing comment");
     assert!(!std::fs::read_to_string(&path).unwrap().contains("closing") && !app.rows.iter().any(|r| r.main == Some(CLOSING_PR)));

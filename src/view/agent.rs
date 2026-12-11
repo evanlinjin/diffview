@@ -378,22 +378,28 @@ impl App {
         // (Closed or merged meanwhile: the draft can only go.)
         let open = self.pr_state.is_some_and(|s| matches!(s.0, "OPEN" | "DRAFT"));
         let drafted = !self.claude.closing.trim().is_empty();
-        // (What it closes with it, Claude's comment for each: left, it closed or not.)
-        let left = self.left_to_close();
-        let with: Vec<String> = left.iter().map(|n| format!("#{n}")).collect();
-        if drafted || !with.is_empty() {
-            items.insert(0, Item::new("Discard Claude's closing comment", Target::CloseDiscard));
+        // What it closes with it, Claude's comment for each (left, it closed or not): each its
+        // own item, saying what it is and why, closed only when you pick it (not with this one:
+        // what you can't see here, you say yes to one by one).
+        let linked = self.linked_drafts();
+        if drafted || !linked.is_empty() {
+            let what = match linked.is_empty() {
+                true => "Discard Claude's closing comment".to_owned(),
+                false => format!("Discard Claude's closing comments ({}{})", if drafted { "this one's, and " } else { "" }, linked.iter().map(|(s, _)| format!("#{}", s.n())).collect::<Vec<_>>().join(", ")),
+            };
+            items.insert(0, Item::new(what, Target::CloseDiscard));
+        }
+        for (s, c) in linked.iter().rev() {
+            let (kind, how) = match s {
+                crate::claude::Subject::Issue(_) => ("issue", format!(" {}", crate::gh::close_how(&c.reason, c.duplicate_of).1)),
+                crate::claude::Subject::Pr(_) => ("PR", String::new()),
+            };
+            let why = c.comment.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+            items.insert(0, Item::new(format!("Close {kind} #{}{how} (Claude: {why})…", s.n()), Target::Do(Action::CloseWith(s.n()))));
         }
         if drafted && open {
             items.insert(0, Item::new("Changes to the closing comment…", Target::Do(talk_on(ON_CLOSING))));
-            let what = match with.is_empty() {
-                true => format!("Close {}{} with Claude's comment (your editor first)…", self.what(), self.closes_as()),
-                false => format!("Close {}{} and {} with Claude's comments (your editor first, each)…", self.what(), self.closes_as(), with.join(", ")),
-            };
-            items.insert(0, Item::new(what, Target::Do(Action::ClosePr)));
-        } else if !left.is_empty() && !open {
-            // (It closed, what it closes with it not all yet: on from there.)
-            items.insert(0, Item::new(format!("Close {} with Claude's comments (your editor first, each)…", with.join(", ")), Target::Do(Action::CloseWith(left))));
+            items.insert(0, Item::new(format!("Close {}{} with Claude's comment (your editor first)…", self.what(), self.closes_as()), Target::Do(Action::ClosePr)));
         } else if self.subject().is_some() && open {
             items.push(Item::new(format!("Draft a comment closing {}… (you edit it, then close)", self.what()), Target::Do(talk_on(ON_CLOSING))));
         }
@@ -565,8 +571,8 @@ impl App {
     }
 
     /// `Space a` → close the PR with Claude's comment: in your editor first (an empty one, or
-    /// `:cq`, closes nothing), then posted, and the PR closed; then what it closes with it
-    /// (`linked_drafts`: a PR's issues, an issue's PRs), each the same way (`close_with`).
+    /// `:cq`, closes nothing), then posted, and the PR closed; it alone (what's linked to it,
+    /// `close_with`, each its own item).
     pub(super) fn close_pr(&mut self) -> Result<String> {
         let (Some(s), Some(path)) = (self.subject(), self.claude.path.clone()) else { return Ok(String::new()) };
         let n = s.n();
@@ -592,11 +598,11 @@ impl App {
         let keep = self.cursor_key();
         self.load_claude();
         self.rebuild(keep);
-        // Then what it closes with it (an action of its own: its editor too, beside dv as any),
-        // each once.
-        let ns = self.left_to_close();
-        self.action = (!ns.is_empty()).then_some(Action::CloseWith(ns));
-        Ok(format!("#{n} closed, with your comment"))
+        // (What it closes with it: each yours to close from Space a, its own item, not with it.)
+        Ok(match self.left_to_close().len() {
+            0 => format!("#{n} closed, with your comment"),
+            k => format!("#{n} closed, with your comment; Space a closes what's linked to it ({k}), each on its own"),
+        })
     }
 
     /// What closing it closes with it, with Claude's comment for it, by number: what's left.
@@ -604,27 +610,25 @@ impl App {
         self.linked_drafts().iter().map(|(s, _)| s.n()).collect()
     }
 
-    /// `CloseWith`: the first of `ns`, #`m`, which closing this closes with it, with Claude's
-    /// comment for it (`closing_with`) after your editor (empty: left open, its comment kept for
-    /// Space a); then the rest, whatever came of it (each once a round).
-    pub(super) fn close_with(&mut self, ns: Vec<u64>) -> Result<String> {
-        let (Some(n), Some(path), Some((&m, rest))) = (self.subject().map(|s| s.n()), self.claude.path.clone(), ns.split_first()) else {
+    /// `CloseWith`: #`m`, linked to this one, with Claude's comment for it (`closing_with`)
+    /// after your editor (empty: left open, its comment kept for Space a).
+    pub(super) fn close_with(&mut self, m: u64) -> Result<String> {
+        let (Some(n), Some(path)) = (self.subject().map(|s| s.n()), self.claude.path.clone()) else {
             return Ok("nothing to close here any more".into());
         };
-        let next = (!rest.is_empty()).then(|| Action::CloseWith(rest.to_vec()));
         let Some((s, c)) = self.linked_drafts().into_iter().find(|(s, _)| s.n() == m) else {
-            // (Gone meanwhile: closed elsewhere, say. On with the rest.)
-            self.action = next;
+            // (Gone meanwhile: closed elsewhere, say.)
             return Ok(format!("#{m}: no comment of Claude's to close it with"));
         };
         let how = match s {
             crate::claude::Subject::Issue(_) => format!(", {}", crate::gh::close_how(&c.reason, c.duplicate_of).1),
             crate::claude::Subject::Pr(_) => String::new(),
         };
-        let what = format!("comment closing #{m} with #{n} (posted on it, then it's closed{how}; empty leaves it open)");
+        // (What it is, said: you see it only here.)
+        // (Not from tests: GitHub's, asked.)
+        let about = (!cfg!(test)).then(|| crate::gh::title_of(m).ok()).flatten().map_or(String::new(), |(t, u)| format!(": \"{t}\" {u}"));
+        let what = format!("comment closing #{m}{about}, linked to #{n} (posted on it, then it's closed{how}; empty leaves it open)");
         let written = compose_with(&what, true, &c.comment, true)?;
-        // (Written, or not: on to the next, then.)
-        self.action = next;
         let Some(text) = written.filter(|t| !t.trim().is_empty()) else {
             return Ok(format!("#{m} left open (Space a closes it, with its comment, when you will)"));
         };

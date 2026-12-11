@@ -404,6 +404,12 @@ pub fn pr_state(n: u64) -> Result<Option<String>> {
     Ok(v["state"].as_str().map(str::to_owned))
 }
 
+/// Issue or PR `n`'s title and link (GitHub's issues API answers for either).
+pub fn title_of(n: u64) -> Result<(String, String)> {
+    let v: Value = gh_json(&["api", &format!("repos/{{owner}}/{{repo}}/issues/{n}")])?;
+    Ok((v["title"].as_str().unwrap_or("").to_owned(), v["html_url"].as_str().unwrap_or("").to_owned()))
+}
+
 /// This repo on GitHub, as `owner/name`.
 pub fn repo_name() -> Result<String> {
     Ok(gh(&["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"])?.trim().to_owned())

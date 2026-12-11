@@ -325,11 +325,14 @@ it short and kind: it's someone's work. For an issue, also `"close"` (why, a few
 `"reason"`, as in "Triage an issue" below. Don't close it or comment on GitHub: the user edits
 your draft and closes it with it in dv.
 
-What closing it closes with it, `dv review-info` lists (`with:` lines: a PR's issues it would
-close, an issue's open PRs that would fix it). Draft a comment closing each of those too, in
-this file's top-level `"closing_with"`, saying why it closes with this one; for each issue in
-it, how it closes: `"reason"` `"completed"` (this PR did it), `"not planned"` (it won't be done this way),
-or `"duplicate"` with `"duplicate_of"`:
+What closing it could close with it, `dv review-info` lists (`with:` lines: a PR's issues it would
+close, an issue's open PRs that would fix it). Closing a PR unmerged fixes none of its issues:
+draft one only when it's settled now, in this file's top-level `"closing_with"`, saying why; for
+an issue, how: `"reason"` `"completed"` (done already: a merged PR fixed it, say which; check
+it's merged), `"not planned"` (it won't be done), or `"duplicate"` with `"duplicate_of"`. One
+still to be fixed (by another PR still open, say) stays open: leave it out, and say so in your
+closing comment if it helps. An issue's PRs that would fix it: one only when closing the issue
+leaves it with nothing to do.
 
 ```json
 "closing_with": [{ "n": 5, "comment": "…", "reason": "not planned" }]

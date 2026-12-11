@@ -42,9 +42,9 @@ pub(super) enum Action {
     NewPr { prefill: String, as_is: bool },
     /// Close the PR with Claude's draft comment, after the editor.
     ClosePr,
-    /// Close what closing it closes with it, the first of these, with Claude's comment for it
-    /// (`closing_with`), after the editor; then the rest, the same way.
-    CloseWith(Vec<u64>),
+    /// Close this one linked to it (a PR's issue, an issue's PR), with Claude's comment for it
+    /// (`closing_with`), after the editor.
+    CloseWith(u64),
     /// Close the PRs the replacement here replaces, after the editor (the note).
     CloseOriginals,
     /// A new PR conversation comment, starting with `quote` (may be empty); `as_is`: posted
@@ -361,7 +361,7 @@ impl App {
                 Ok(format!("published as {kind} #{}{then} (ready for review once CI passes: Space g)", res.unwrap_or(0)))
             }
             Action::ClosePr => self.close_pr(),
-            Action::CloseWith(ns) => self.close_with(ns),
+            Action::CloseWith(m) => self.close_with(m),
             Action::CiFixPr => {
                 let n = self.pr.as_ref().map_or(0, |p| p.number);
                 let c = self.ci_note(n).context("no fix in mind for CI any more")?;
@@ -516,7 +516,7 @@ impl App {
             if let Some(k) = kept.take() {
                 self.msg = format!("{}: its pane closed; what it had saved is kept in {}", self.msg, k.display());
             }
-            // One leading to another (closing, then what closes with it): what each came to,
+            // One leading to another: what each came to,
             // said together at the end, not each over the one before; a failure (where its text
             // was kept) first, as the bar cuts the end off.
             let said = Some(std::mem::take(&mut self.msg));
