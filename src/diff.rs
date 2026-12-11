@@ -343,14 +343,35 @@ pub fn git(args: &[&str]) -> Result<String> {
         .output()
         .context("running git")?;
     if !out.status.success() {
-        // Why first (git's "fatal:" / "error:" lines, before what it was doing: "Preparing
-        // worktree"), as a message shows its first line.
+        // Why first, as a message shows its first line: a push's ref the remote refused, and
+        // why (" ! [remote rejected] … (refusing … without `workflow` scope)"), before git's
+        // "error: failed to push some refs"; git's "fatal:" / "error:" lines before what it was
+        // doing ("Preparing worktree"). Then the command, last (long: it'd hide the why).
         let err = String::from_utf8_lossy(&out.stderr);
-        let (mut why, rest): (Vec<&str>, Vec<&str>) = err.lines().filter(|l| !l.trim().is_empty()).partition(|l| l.starts_with("fatal:") || l.starts_with("error:"));
-        why.splice(0..0, unasked(&cmd, &err));
-        bail!("git {}: {}", args.join(" "), why.into_iter().chain(rest).collect::<Vec<_>>().join("\n"));
+        let why: Vec<&str> = unasked(&cmd, &err).into_iter().chain(why_first(&err)).collect();
+        bail!("{} (git {})", why.join("\n"), args.join(" "));
     }
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// git's stderr, its lines ordered why first: a ref the remote refused (and why), then
+/// "fatal:" / "error:", then the rest (what it was doing).
+fn why_first(err: &str) -> Vec<&str> {
+    let mut lines: Vec<&str> = err.lines().map(str::trim_start).filter(|l| !l.is_empty()).collect();
+    lines.sort_by_key(|l| match l {
+        l if l.starts_with("! [") => 0,
+        l if l.starts_with("fatal:") || l.starts_with("error:") => 1,
+        _ => 2,
+    });
+    lines
+}
+
+#[test]
+fn a_push_refused_says_why_first() {
+    let err = "To https://github.com/me/r.git\n ! [remote rejected] b -> b (refusing to allow an OAuth App to create or update workflow `.github/workflows/ci.yml` without `workflow` scope)\nerror: failed to push some refs to 'https://github.com/me/r.git'\n";
+    let why = why_first(err);
+    assert!(why[0].starts_with("! [remote rejected]") && why[0].contains("`workflow` scope"), "{why:?}");
+    assert!(why[1].starts_with("error: failed to push") && why[2].starts_with("To "));
 }
 
 /// GitHub's page for this repo (`https://github.com/owner/name`), from its remote's URL (SSH or
