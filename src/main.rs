@@ -306,7 +306,7 @@ fn run() -> anyhow::Result<()> {
         Some("scratch") => return scratch(&o.rest).map(|m| println!("{m}")),
         Some("amend") => {
             // The branch's own commits are those over the base dv diffs against (`review-info`'s).
-            let base = diff_base(&o, gh::pr(None).ok().as_ref())?;
+            let base = diff_base(&o, gh::pr(None).ok().as_ref(), false)?;
             println!("{}", view::fold_cli(&o.rest, message.as_deref(), &base)?);
             return Ok(());
         }
@@ -548,7 +548,7 @@ fn replacement_view(id: u64, root: &Path, term: &mut ratatui::DefaultTerminal) -
     let pr = r.published.and_then(|n| gh::pr(Some(n)).ok());
     let follow = crate::diff::remote_branch(pr.as_ref().map_or(&r.base, |p| &p.base));
     let base = match &pr {
-        Some(p) => diff_base(&Opts::default(), Some(p))?,
+        Some(p) => diff_base(&Opts::default(), Some(p), true)?,
         None => diff::merge_base(Some(&follow))?,
     };
     let mut app = view::App::new(base, pr)?;
@@ -598,7 +598,7 @@ fn review(o: &Opts, pr_num: Option<u64>, known: Option<gh::Pr>) -> anyhow::Resul
     };
     // Comments only load when the branch has a PR; plain local diffs still work without one.
     let pr = known.or_else(|| gh::pr(pr_num).ok());
-    let base = diff_base(o, pr.as_ref())?;
+    let base = diff_base(o, pr.as_ref(), pr_num.is_some())?;
     // The branch the base follows (not one you named): a rebase onto it moves the diff's base.
     let follow = pr.as_ref().filter(|_| o.base.is_none()).map(|p| crate::diff::remote_branch(&p.base));
     let app = view::App::new(base, pr);
@@ -617,7 +617,15 @@ fn review(o: &Opts, pr_num: Option<u64>, known: Option<gh::Pr>) -> anyhow::Resul
 
 /// The commit the diff starts from: the merge-base with the given base, else the PR's base
 /// (its commit if it's here, else its branch, fetched first), else origin/HEAD.
-fn diff_base(o: &Opts, pr: Option<&gh::Pr>) -> anyhow::Result<String> {
+fn diff_base(o: &Opts, pr: Option<&gh::Pr>, named: bool) -> anyhow::Result<String> {
+    // An unpublished draft (no PR on GitHub; one found for its branch would be another's), no PR
+    // named (`named`: one asked for, or picked): its record's base.
+    if o.base.is_none()
+        && !named
+        && let Some(b) = replace::base_here()
+    {
+        return b;
+    }
     let mut base = o.base.clone();
     if let (Some(p), None) = (pr, &base) {
         let here = !p.base_oid.is_empty() && diff::git(&["cat-file", "-e", &format!("{}^{{commit}}", p.base_oid)]).is_ok();
@@ -672,7 +680,7 @@ fn review_file(cmd: &str, o: &Opts) -> anyhow::Result<()> {
         return review_comments(pr.as_ref(), threads, ours);
     }
     let path = claude::path(pr.as_ref().map(|p| p.number))?;
-    let base = diff_base(o, pr.as_ref())?;
+    let base = diff_base(o, pr.as_ref(), o.pr.is_some())?;
     if cmd == "review-info" {
         let head = diff::git(&["rev-parse", "HEAD"])?;
         println!("file: {}", path.display());

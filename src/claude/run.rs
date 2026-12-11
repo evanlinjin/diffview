@@ -52,6 +52,8 @@ pub(crate) const REPLACE_TOOLS: &[&str] = &[
     "Bash(git status:*)",
     "Bash(git add:*)",
     "Bash(git commit:*)",
+    // (A change asked of the draft, into the commit it belongs in.)
+    "Bash(dv amend:*)",
 ];
 
 /// Asking Claude to review `what` ("PR #12").

@@ -141,6 +141,15 @@ pub fn branch(id: u64) -> String {
 }
 
 /// The replacement (or new PR) checked out here, by its branch.
+/// Where the unpublished draft checked out here's own commits start: where its branch leaves
+/// its record's base (none off a draft's branch, or once published: its PR's base, as any
+/// PR's). One rule for `dv replace-info` and `dv amend` there.
+pub fn base_here() -> Option<Result<String>> {
+    // (No record, a branch of that name dv didn't make or a draft gone: as any branch.)
+    let r = load(current()?).ok().filter(|r| r.published.is_none())?;
+    Some(crate::diff::merge_base(Some(&crate::diff::remote_branch(&r.base))))
+}
+
 pub fn current() -> Option<u64> {
     let b = crate::diff::git(&["branch", "--show-current"]).ok()?;
     let b = b.trim();
@@ -564,7 +573,9 @@ pub fn prompt(r: &Record, extra: &str, reviews: Reviews, waiting: &[crate::gh::T
         false => format!(
             "{p}\n\nThe user's threads with you about this draft, waiting on your answer (its description, closing note, \
              the whole draft, its code, your review of it): do what the last message of each wants (ask: only answer it, \
-             changing nothing; change: make the change; suggest: say what you'd change; none said: as it reads), \
+             changing nothing; change: make the change in the branch's commits, amended into the commit it belongs in \
+             (`dv amend <sha> <files>`) or a new one for what's new, nothing left uncommitted (the draft is its commits); \
+             suggest: say what you'd change; none said: as it reads), \
              and write what you did, or your answer, in a sentence or few, in the record's `\"answers\"` under the thread's \
              id (`{{\"c3\": \"…\"}}`); dv puts each in its thread.\n\n{}",
             asks.join("\n\n")
@@ -997,6 +1008,7 @@ fn issues_mentioned() {
 pub fn info() -> Result<()> {
     let id = current().context("not on a replacement's branch (dv/replace-N) or a new PR's (dv/new-K)")?;
     let r = load(id)?;
+    // (Published: still the record's base, which it was drafted on.)
     let base = crate::diff::merge_base(Some(&crate::diff::remote_branch(&r.base)))?;
     match is_new(id) {
         true => {
