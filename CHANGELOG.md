@@ -5,6 +5,13 @@ on GitHub are its section here.
 
 ## [Unreleased]
 
+## [0.97.8] - 2026-12-11
+
+### Fixed
+- A git command that failed says why first, the command last: a push GitHub refused shows its
+  reason (e.g. a token without the `workflow` scope, pushing changes to `.github/workflows/`)
+  instead of "git -C <path> push …: error: failed to push some refs", cut off by the status bar.
+
 ## [0.97.7] - 2026-12-11
 
 ### Changed
