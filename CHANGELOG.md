@@ -5,6 +5,15 @@ on GitHub are its section here.
 
 ## [Unreleased]
 
+## [0.97.7] - 2026-12-11
+
+### Changed
+- What you want of an unpublished draft's code is chosen as on a PR's: Ask, Change, Amend,
+  Commit (no Suggest: nothing of it is posted), and Claude does each as the dv-review skill's
+  one table says, with one difference: a draft has nothing uncommitted, so a change goes in
+  its commits. Amend and Commit are no longer turned into Change.
+- A thread on a draft's code that Claude made the change for is resolved, as on a PR.
+
 ## [0.97.6] - 2026-12-11
 
 ### Fixed
