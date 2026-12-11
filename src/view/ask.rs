@@ -109,10 +109,10 @@ impl App {
         }
         // About a commit (on no lines): no suggestion to post; an answer, unless you said.
         let commit = matches!(&action, Action::AskConversation { url, .. } if commit_of(url).is_some());
-        // (A draft's: nothing of it goes to GitHub, and its commits are Claude's to make as it
-        // redrafts: an answer, or the change.)
+        // (A draft's: nothing of it goes to GitHub, no suggestion to post; its code's wants as
+        // any PR's, but it has nothing uncommitted: a change goes in its commits.)
         let draft = self.unpublished();
-        let wants: Vec<_> = WANTS.iter().filter(|w| !((commit || text || draft) && w.0 == "suggest") && !((text || draft) && matches!(w.0, "amend" | "commit"))).collect();
+        let wants: Vec<_> = WANTS.iter().filter(|w| !((commit || text || draft) && w.0 == "suggest") && !(text && matches!(w.0, "amend" | "commit"))).collect();
         let last = t.and_then(|t| wants.iter().position(|w| w.0 == self.threads[t].want));
         let usual = match (commit, text, self.theirs) {
             (true, ..) => "ask",
@@ -124,7 +124,8 @@ impl App {
         let items = wants
             .iter()
             .map(|&&(key, _, _, label)| match (key, text, self.theirs) {
-                ("change", ..) if draft => Item::new("Change: Claude redrafts it (its drafts, and the code)", Target::Want(key)),
+                ("change", true, _) if draft => Item::new("Change: Claude redrafts it", Target::Want(key)),
+                ("change", ..) if draft => Item::new("Change: Claude makes it in the commit it belongs in (a draft is its commits)", Target::Want(key)),
                 ("change", true, _) if text => Item::new("Change: Claude proposes it anew (you approve it, or use it)", Target::Want(key)),
                 ("change", false, true) => Item::new(format!("{label} (their PR: Space g pushes what you commit)"), Target::Want(key)),
                 ("amend", false, true) => Item::new(format!("{label} (their PR: Space g force-pushes it)"), Target::Want(key)),

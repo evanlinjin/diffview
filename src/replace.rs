@@ -558,11 +558,8 @@ pub fn prompt(r: &Record, extra: &str, reviews: Reviews, waiting: &[crate::gh::T
     let asks: Vec<String> = waiting
         .iter()
         .map(|t| {
-            // (Its commits Claude's to make as it redrafts: an amend or a commit asked before
-            // that was so, a change.)
             let want = match t.want.as_str() {
                 "" => String::new(),
-                "amend" | "commit" => " (want: change)".to_owned(),
                 w => format!(" (want: {w})"),
             };
             format!("`{}`{want}, {}", t.claude.as_deref().unwrap_or(""), crate::claude::thread_brief(t))
@@ -572,10 +569,10 @@ pub fn prompt(r: &Record, extra: &str, reviews: Reviews, waiting: &[crate::gh::T
         true => p,
         false => format!(
             "{p}\n\nThe user's threads with you about this draft, waiting on your answer (its description, closing note, \
-             the whole draft, its code, your review of it): do what the last message of each wants (ask: only answer it, \
-             changing nothing; change: make the change in the branch's commits, amended into the commit it belongs in \
-             (`dv amend <sha> <files>`) or a new one for what's new, nothing left uncommitted (the draft is its commits); \
-             suggest: say what you'd change; none said: as it reads), \
+             the whole draft, its code, your review of it): do what the last message of each wants, as the dv-review \
+             skill's \"What the user wants\" says (none said: as it reads), but the draft is its commits: a `change` \
+             goes in them as an `amend` does (`dv amend <sha> <files>`; a new commit for what's new), nothing left uncommitted; \
+             your reply goes in the record (below), worded as the skill's, and dv resolves what you changed (you can't write their file); \
              and write what you did, or your answer, in a sentence or few, in the record's `\"answers\"` under the thread's \
              id (`{{\"c3\": \"…\"}}`); dv puts each in its thread.\n\n{}",
             asks.join("\n\n")
@@ -770,10 +767,17 @@ fn draft_once(prs: &[u64], root: &Path, extra: &str, prepared: &mut impl FnMut()
             let said = answers.iter().find(|(id, _)| id == k).map(|(_, a)| a.trim()).filter(|a| !a.is_empty());
             // (After what it was given: a reply of yours since waits on it still.)
             let at = t.comments.len();
-            match said {
-                Some(a) => _ = crate::claude::answer(&review, k, at, a),
-                None if made && !matches!(t.want.as_str(), "ask" | "suggest") => _ = crate::claude::answer(&review, k, at, NO_ANSWER),
-                None => {}
+            // (Its change made: resolved, as Claude resolves a PR's; not text's, a proposal to
+            // read, as a PR's isn't.)
+            let done = !matches!(t.want.as_str(), "" | "ask" | "suggest") && t.conversation.is_empty();
+            let a = match said {
+                Some(a) => a,
+                None if made && !matches!(t.want.as_str(), "ask" | "suggest") => NO_ANSWER,
+                None => continue,
+            };
+            _ = crate::claude::answer(&review, k, at, a);
+            if done {
+                _ = crate::claude::set_resolved(&review, k, true);
             }
         }
     }
@@ -1052,11 +1056,11 @@ fn records_round_trip() {
         refused: "Bash magick convert a.png".into(),
     };
     assert_eq!(parse(12, &to_json(&r)).unwrap(), r);
-    // Your threads waiting on it: in its prompt, by id, with what each wants.
+    // Your threads waiting on it: in its prompt, by id, with what each wants (as asked: the skill says what each means of a draft).
     let c = |who: &str, body: &str| crate::gh::Comment { author: who.into(), body: body.into(), ..Default::default() };
     let t = crate::gh::Thread { claude: Some("c4".into()), conversation: "description".into(), want: "amend".into(), comments: vec![c("you", "mention #9")], ..Default::default() };
     let p = prompt(&r, "", Reviews::All, &[t]);
-    assert!(p.ends_with("`c4` (want: change), on description\n  the user: mention #9") && p.contains("\"answers\""), "{p}");
+    assert!(p.ends_with("`c4` (want: amend), on description\n  the user: mention #9") && p.contains("\"answers\""), "{p}");
     // As Claude may leave it: fields missing are empty.
     let bare = parse(3, r#"{ "replaces": [{ "number": 3 }], "base": "main" }"#).unwrap();
     assert_eq!((bare.replaces[0].number, bare.title.as_str(), bare.base.as_str()), (3, "", "main"));

@@ -1509,14 +1509,14 @@ fn replacement_in_the_pr_section() {
     let picker = app.picker.take().unwrap();
     let wants: Vec<_> = picker.items.iter().map(|i| &i.target).collect();
     assert!(matches!(wants[..], [Target::Want("ask"), Target::Want("change")]) && picker.sel == 1);
-    // On its code too: its commits are Claude's to make as it redrafts, nothing goes to GitHub.
+    // On its code: as on a PR's (amend, commit), but no suggestion: nothing goes to GitHub.
     let (keep, wanting) = (app.cursor_key(), app.wanting.take());
     let code = app.rows.iter().position(|r| r.file < app.files.len() && r.line.kind == diff::Kind::Add).unwrap();
     app.goto(code, 0);
     app.start_ask_claude();
     let picker = app.picker.take().expect("the want picker");
     let wants: Vec<_> = picker.items.iter().map(|i| &i.target).collect();
-    assert!(matches!(wants[..], [Target::Want("ask"), Target::Want("change")]) && picker.sel == 1, "{}", app.msg);
+    assert!(matches!(wants[..], [Target::Want("ask"), Target::Want("change"), Target::Want("amend"), Target::Want("commit")]) && picker.sel == 1, "{}", app.msg);
     // Nor Space a's making of changes: a draft's are its redraft's.
     app.claude_menu();
     let items = app.picker.take().unwrap().items;
