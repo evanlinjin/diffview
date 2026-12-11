@@ -5,6 +5,17 @@ on GitHub are its section here.
 
 ## [Unreleased]
 
+## [0.97.9] - 2026-12-11
+
+### Changed
+- Closing a PR (or issue) with Claude's comment closes it alone. Each item linked to it (a PR's
+  issues, an issue's PRs) is its own `Space a` item, e.g. `Close issue #5 as completed (Claude:
+  fixed by #9)…`, closed only when you pick it; its editor's header names its title and link.
+  "Discard" says which comments it drops.
+- Claude drafts closing a linked item only when it's settled now (an issue a merged PR fixed,
+  not planned, a duplicate): closing a PR unmerged fixes none of its issues, and one whose fix
+  is still in an open PR stays open.
+
 ## [0.97.8] - 2026-12-11
 
 ### Fixed
